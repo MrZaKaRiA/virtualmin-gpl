@@ -10,12 +10,12 @@ $d = &get_domain($in{'dom'});
 $has = &has_proxy_balancer($d);
 $has || &error($text{'balancers_esupport'});
 &error_setup($text{'balancer_err'});
+&obtain_lock_web($d);
 if (!$in{'new'}) {
 	($b) = grep { $_->{'path'} eq $in{'old'} } &list_proxy_balancers($d);
 	$b || &error($text{'balancer_egone'});
 	$oldb = { %$b };
 	}
-&obtain_lock_web($d);
 
 if ($in{'delete'}) {
 	# Just delete it
@@ -47,8 +47,12 @@ else {
 		$b->{'none'} = 1;
 		}
 	elsif (($in{'new'} && $has == 2 && scalar(@urls) > 1) || !$in{'new'} && $b->{'balancer'}) {
-		# Many URLs
+		# Apache may include BalancerMember options like upgrade=any.
+		# Preserve them only if the entire destination is unchanged.
 		foreach my $u (@urls) {
+			next if (!$in{'new'} && $u =~ m{^https?://\S+[ \t]} &&
+				 &domain_has_website($d) eq 'web' &&
+				 grep { $_ eq $u } @{$oldb->{'urls'}});
 			$u =~ /^(http|https):\/\/(\S+)$/ ||
 				&error(&text('balancer_eurl', $u));
 			}
