@@ -2392,26 +2392,27 @@ if (&foreign_check("dovecot")) {
 
 # Update any email autoreply files
 my $homescan = -d $olduser->{'home'} ? $olduser->{'home'} : $user->{'home'};
-my $userscan = defined(getpwnam($olduser->{'user'})) ? $olduser->{'user'}
-						     : $user->{'user'};
-opendir(DIR, $user->{'home'});
+my $userscan = defined(getpwnam($olduser->{'user'})) ? $olduser : $user;
+opendir(DIR, $homescan);
 foreach my $f (readdir(DIR)) {
 	next if ($f !~ /^autoreply.*\.txt$/);
 	my $path = $homescan."/".$f;
-	my $lref = &read_file_lines_as_domain_user($userscan, $path);
-	my $changed = 0;
-	foreach my $l (@$lref) {
-		if ($l =~ /^Reply-Tracking:/i) {
-			$l =~ s/\Q$olduser->{'home'}\E\//$user->{'home'}\//;
-			$changed++;
+	&write_as_mailbox_user($userscan, sub {
+		my $lref = &read_file_lines($path);
+		my $changed = 0;
+		foreach my $l (@$lref) {
+			if ($l =~ /^Reply-Tracking:/i) {
+				$l =~ s/\Q$olduser->{'home'}\E\//$user->{'home'}\//;
+				$changed++;
+				}
 			}
-		}
-	if ($changed) {
-		&flush_file_lines_as_domain_user($userscan, $path);
-		}
-	else {
-		&unflush_file_lines($path);
-		}
+		if ($changed) {
+			&flush_file_lines($path);
+			}
+		else {
+			&unflush_file_lines($path);
+			}
+		});
 	}
 closedir(DIR);
 }
