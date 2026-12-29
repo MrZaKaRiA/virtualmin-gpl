@@ -35,27 +35,28 @@ if ($isfeat) {
 
 if (!@doms) {
 	if ($in{'nonemsg'}) {
-		print "<b>$in{'nonemsg'}</b><p>\n";
+		print "<b>".&html_escape($in{'nonemsg'})."</b><p>\n";
 		}
 	elsif ($isfeat) {
 		print "<b>",&text('search_nonef', $fname),"</b><p>\n";
 		}
 	else {
 		print "<b>",&text('search_none',
-				  "<tt>$oldwhat</tt>"),"</b><p>\n";
+			  "<tt>".&html_escape($oldwhat)."</tt>"),"</b><p>\n";
 		}
 	}
 else {
 	if ($in{'msg'}) {
-		print "<b>$in{'msg'}</b><p>\n";
+		print "<b>".&html_escape($in{'msg'})."</b><p>\n";
 		}
 	elsif ($isfeat) {
 		print "<b>",&text('search_resultsf', $fname,
 				  scalar(@doms)),"</b><p>\n";
 		}
 	else {
-		print "<b>",&text('search_results', "<tt>$oldwhat</tt>",
-				  scalar(@doms)),"</b><p>\n";
+		print "<b>",&text('search_results',
+				"<tt>".&html_escape($oldwhat)."</tt>",
+				scalar(@doms)),"</b><p>\n";
 		}
 	print &ui_form_start("domain_form.cgi");
 	@links = ( );
