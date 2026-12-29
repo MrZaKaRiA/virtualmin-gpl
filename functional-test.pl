@@ -195,6 +195,8 @@ while(@ARGV > 0) {
 		$max_output = shift(@ARGV);
 		}
 	elsif ($a eq "--max-php-version") {
+		@ARGV && $ARGV[0] =~ /^\d+(\.\d+)?\z/ ||
+			&usage("$a must be followed by a PHP version");
 		$max_php_version = shift(@ARGV);
 		}
 	elsif ($a eq "--timeout") {
