@@ -612,16 +612,16 @@ foreach my $desturl (@$desturls) {
 		if ($dirfmt) {
 			# Directory should already exist
 			my $mkdirerr;
-			&sftp_commands($r, $pass, $port, ["mkdir $path"],
+			&sftp_commands($r, $pass, $port, ["mkdir ".quotemeta($path)],
 				       \$mkdirerr, $asuser);
-			$out = &sftp_commands($r, $pass, $port, ["ls $path"],
+			$out = &sftp_commands($r, $pass, $port, ["ls ".quotemeta($path)],
 				     \$err, $asuser);
 			}
 		else {
 			# Parent should exist
 			my $ppath = $path;
 			$ppath =~ s/\/[^\/]+$//;
-			$out = &sftp_commands($r, $pass, $port, ["ls $ppath"],
+			$out = &sftp_commands($r, $pass, $port, ["ls ".quotemeta($ppath)],
 				     \$err, $asuser);
 			}
 		if ($err || $out =~ /not\s+found/) {
@@ -744,7 +744,7 @@ if ($dirfmt && !-d $dest) {
 		return (0, 0, $doms);
 		}
 	}
-elsif (!$dirfmt && $anyremote && $asd) {
+elsif (!$dirfmt && $anyremote && !$anylocal && $asd) {
 	# Backing up to a temp file as domain owner .. create first
 	&open_tempfile(DEST, ">$dest");
 	&close_tempfile(DEST);
@@ -1397,7 +1397,7 @@ if ($ok) {
 			}
 
 		# Create writer command, which may run as the domain user
-		my $writer = "cat >$dest";
+		my $writer = "cat >".quotemeta($dest);
 		if ($asd) {
 			&open_tempfile_as_domain_user(
 				$asd, DEST, ">$dest", 0, 1);
