@@ -7708,7 +7708,7 @@ sub sftp_upload
 my ($file, $dest, $pass, $err, $port, $asuser) = @_;
 my ($desthost, $destfile) = split(/:/, $dest);
 my $out = &sftp_commands($desthost, $pass, $port,
-			 [ "put $file $destfile" ], $err, $asuser);
+			 [ "put ".quotemeta($file)." ".quotemeta($destfile) ], $err, $asuser);
 $$err = $out if ($out =~ /No\s+such\s+file\s+or\s+directory/i);
 return $out;
 }
@@ -7720,7 +7720,7 @@ sub sftp_download
 my ($src, $file, $pass, $err, $port, $asuser) = @_;
 my ($srchost, $srcfile) = split(/:/, $src);
 my $out = &sftp_commands($srchost, $pass, $port,
-			 [ "get -r $srcfile $file" ], $err, $asuser);
+			 [ "get -r ".quotemeta($srcfile)." ".quotemeta($file) ], $err, $asuser);
 $$err = $out if ($out =~ /No\s+such\s+file\s+or\s+directory/i);
 return $out;
 }
