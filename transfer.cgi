@@ -5,7 +5,7 @@ require './virtual-server-lib.pl';
 &ReadParse();
 &error_setup($text{'transfer_err'});
 $d = &get_domain($in{'dom'});
-&can_move_domain($d) || &error($text{'transfer_ecannot'});
+&can_transfer_domain($d) || &error($text{'transfer_ecannot'});
 
 # Validate inputs
 my @hosts = &get_transfer_hosts();
