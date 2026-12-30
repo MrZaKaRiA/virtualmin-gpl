@@ -21630,7 +21630,7 @@ if ($host =~ s/:(\d+)$//) {
 	}
 my $qhost = &check_ip6address($host) ? "[$host]" : $host;
 my $sshcmd = "ssh".($port ? " -p $port" : "")." ".
-	     $config{'ssh_args'}." ".
+	     $config{'ssh_args'}." -- ".
 	     ($user ? quotemeta($user)."\@" : "").
 	     quotemeta($qhost)." ".
 	     $cmd;
