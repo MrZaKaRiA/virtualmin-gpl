@@ -7719,8 +7719,12 @@ sub sftp_download
 {
 my ($src, $file, $pass, $err, $port, $asuser) = @_;
 my ($srchost, $srcfile) = split(/:/, $src);
+my $srcstar;
+if ($srcfile =~ s/(\/\*)$//) {
+	$srcstar = $1;
+	}
 my $out = &sftp_commands($srchost, $pass, $port,
-			 [ "get -r ".quotemeta($srcfile)." ".quotemeta($file) ], $err, $asuser);
+			 [ "get -r ".quotemeta($srcfile).$srcstar." ".quotemeta($file) ], $err, $asuser);
 $$err = $out if ($out =~ /No\s+such\s+file\s+or\s+directory/i);
 return $out;
 }
