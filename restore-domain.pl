@@ -647,7 +647,7 @@ if ($test) {
 &$first_print("Starting restore..");
 $ok = &restore_domains($src, \@doms, \@rfeats, \%opts, \@vbs, $onlyfeats,
 		       $ipinfo, $asowner, $skipwarnings, $key, $continue,
-		       $delete_existing);
+		       $delete_existing, $cont);
 &run_post_actions();
 &virtualmin_api_log(\@OLDARGV, $doms[0]);
 if ($ok) {

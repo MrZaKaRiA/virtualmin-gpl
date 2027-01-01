@@ -104,12 +104,31 @@ is(download_backup($missing, transname(), $both),
 my ($preview) = backup_contents($missing, 1);
 is_deeply([sort keys %$preview], ['a.test'], 'only one archive in preview');
 $sessions = 0;
-is(download_backup($missing, transname(), $both),
+is(download_backup($missing, transname(), $both, undef, 0, undef, undef, $preview),
    'restore_emissingarchive b.test', 'missing archive after preview');
-is($sessions, 0, 'reuse the directory downloaded for preview');
 # The restore skips settings that a backup lacks, so they are not required.
-is(download_backup($missing, transname(), ['a.test'], ['config']),
+is(download_backup($missing, transname(), ['a.test'], ['config'],
+		   0, undef, undef, $preview),
    undef, 'absent settings are skipped after preview');
+is(download_backup($missing, transname(), $both),
+   'restore_emissingarchive b.test', 'check cached files when no preview is supplied');
+is($sessions, 0, 'reuse the directory downloaded for preview');
+
+# A logged restore can limit the preview to the owner's domains.
+my $logged = remote_dir('logged', %one, 'a.test.tar.gz.dom' => {
+	'a.test' => { dom => 'a.test' } }, 'other.tar.info' => $b);
+link("$base/b.tar", "$base/logged/other.tar") or die $!;
+my ($contents) = backup_contents($logged, 1);
+is_deeply([sort keys %$contents], $both, 'preview identifies a renamed archive');
+delete($contents->{'a.test'});
+$sessions = 0;
+is(download_backup($logged, transname(), ['b.test'], undef, 0, undef, undef,
+		   $contents),
+   undef, 'reuse a renamed archive identified by the preview');
+is(download_backup($logged, transname(), $both, undef, 0, undef, undef, $contents),
+   'restore_emissingarchive a.test', 'honor the filtered preview passed by the caller');
+is($sessions, 0, 'checking the preview needs no new SFTP session');
+
 $dir = transname();
 is(download_backup(remote_dir('nosettings', %one), $dir, ['a.test'], ['config']),
    undef, 'absent settings do not stop a domain restore');

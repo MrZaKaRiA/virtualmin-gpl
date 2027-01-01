@@ -2187,12 +2187,13 @@ return $? ? $out : undef;
 
 # restore_domains(file, &domains, &features, &options, &vbs,
 #		  [only-backup-features], [&ip-address-info], [as-owner],
-#		  [skip-warnings], [&key], [continue-on-errors], [delete-first])
+#		  [skip-warnings], [&key], [continue-on-errors], [delete-first],
+#		  [&backup-contents])
 # Restore multiple domains from the given file
 sub restore_domains
 {
 my ($file, $doms, $features, $opts, $vbs, $onlyfeats, $ipinfo, $asowner,
-       $skipwarnings, $key, $continue, $delete_existing) = @_;
+       $skipwarnings, $key, $continue, $delete_existing, $contents) = @_;
 
 # Find owning domain
 my $asd = $asowner ? &get_backup_as_domain($doms) : undef;
@@ -2228,7 +2229,7 @@ if ($mode > 0) {
 	$backup = &transname_owned($root_download ? undef : $asd);
 	my $tstart = time();
 	my $derr = &download_backup($_[0], $backup,
-		[ map { $_->{'dom'} } @$doms ], $vbs, 0, $asd, $key);
+		[ map { $_->{'dom'} } @$doms ], $vbs, 0, $asd, $key, $contents);
 	if ($derr) {
 		$derr =~ s/\Q$pass\E/$starpass/g;
 		&$second_print(&text('restore_downloadfailed', $derr));
@@ -3750,8 +3751,6 @@ if (-d $backup) {
 			}
 		}
 	closedir(DIR);
-	# A full preview can identify domains even in renamed archives.
-	$main::sftp_backup_domains{$backup} = { %rv } if ($mode == 13);
 	}
 else {
 	# A single file
@@ -4027,29 +4026,32 @@ return @rv;
 }
 
 # download_backup(url, tempfile, [&domain-names], [&config-features],
-#                 [info-files-only], [&as-domain], [&key])
+#                 [info-files-only], [&as-domain], [&key], [&backup-contents])
 # Downloads a backup file or directory to a local temp file or directory.
 # Returns undef on success, or an error message.
 sub download_backup
 {
-my ($url, $temp, $domnames, $vbs, $infoonly, $asd, $key) = @_;
+my ($url, $temp, $domnames, $vbs, $infoonly, $asd, $key, $contents) = @_;
 my $asuser = $asd ? $asd->{'user'} : undef;
 my @wantdoms = @{$domnames || [ ]};
 push(@wantdoms, "virtualmin") if ($vbs && @$vbs);
+my ($mode, $user, $pass, $server, $path, $port) = &parse_backup_url($url);
 my $cache = $main::download_backup_cache{$url};
 if ($cache && -r $cache && !$infoonly) {
-	# Already got the file .. no need to re-download
-	if (my $info = $main::sftp_backup_domains{$cache}) {
-		# Settings the backup lacks are skipped by the restore, so
-		# only the domains are required.
-		my ($missing) = grep { !exists($info->{$_}) }
-				     @{$domnames || [ ]};
-		return &text('restore_emissingarchive', $missing) if ($missing);
+	if ($mode == 13 && -d $cache && $domnames && @$domnames) {
+		# A full preview already identified the domains in this directory.
+		if ($contents) {
+			my ($missing) = grep { !exists($contents->{$_}) } @$domnames;
+			return &text('restore_emissingarchive', $missing) if ($missing);
+			}
+		else {
+			my $err = &check_sftp_archives($cache, $domnames, $asd, $key);
+			return $err if ($err);
+			}
 		}
 	link($cache, $temp) || symlink($cache, $temp);
 	return undef;
 	}
-my ($mode, $user, $pass, $server, $path, $port) = &parse_backup_url($url);
 my $sfx = $infoonly == 1 ? ".info" : $infoonly == 2 ? ".dom" : "";
 if ($mode == 1 || $mode == 14) {
 	# Download from FTP server

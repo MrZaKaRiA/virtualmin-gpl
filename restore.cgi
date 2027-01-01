@@ -370,7 +370,7 @@ else {
 	$ok = &restore_domains($src, \@doms, \@do_features, \%options, \@vbs,
 			       $in{'onlyfeats'}, $ipinfo, !$safe_backup,
 			       $in{'skipwarnings'}, $key, $in{'continue'},
-			       $in{'delete_existing'});
+			       $in{'delete_existing'}, $cont);
 	&run_post_actions();
 	if ($ok) {
 		print &ui_alert_box($text{'restore_done_ui'}, 'success',
