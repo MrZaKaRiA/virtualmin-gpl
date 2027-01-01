@@ -3742,6 +3742,8 @@ if (-d $backup) {
 			}
 		}
 	closedir(DIR);
+	# A full preview can identify domains even in renamed archives.
+	$main::sftp_backup_domains{$backup} = { %rv } if ($mode == 13);
 	}
 else {
 	# A single file
@@ -4024,9 +4026,18 @@ sub download_backup
 {
 my ($url, $temp, $domnames, $vbs, $infoonly, $asd) = @_;
 my $asuser = $asd ? $asd->{'user'} : undef;
+my @wantdoms = @{$domnames || [ ]};
+push(@wantdoms, "virtualmin") if ($vbs && @$vbs);
 my $cache = $main::download_backup_cache{$url};
 if ($cache && -r $cache && !$infoonly) {
 	# Already got the file .. no need to re-download
+	if (my $info = $main::sftp_backup_domains{$cache}) {
+		# Settings the backup lacks are skipped by the restore, so
+		# only the domains are required.
+		my ($missing) = grep { !exists($info->{$_}) }
+				     @{$domnames || [ ]};
+		return &text('restore_emissingarchive', $missing) if ($missing);
+		}
 	link($cache, $temp) || symlink($cache, $temp);
 	return undef;
 	}
@@ -4079,47 +4090,58 @@ if ($mode == 1 || $mode == 14) {
 elsif ($mode == 2 || $mode == 13) {
 	# Download from SSH or SFTP server
 	my $qserver = &check_ip6address($server) ? "[$server]" : $server;
+	my $src = ($user ? "$user\@" : "")."$qserver:$path";
 	my $cfunc = $mode == 2 ? \&scp_copy : \&sftp_download;
+	my $err;
+	my @args = ($temp, $pass, \$err, $port, $asuser);
 	if ($infoonly) {
 		# First try file with .info or .dom extension
-		&$cfunc(($user ? "$user\@" : "")."$qserver:$path".$sfx,
-			  $temp, $pass, \$err, $port, $asuser);
+		&$cfunc($src.$sfx, @args);
 		if ($err || !-e $temp) {
 			# Fall back to .info or .dom files in directory
 			$asd
 			  ? &make_dir_as_domain_user($asd, $temp, 0700)
 			  : &make_dir($temp, 0700);
-			&$cfunc(($user ? "$user\@" : "").
-				  $qserver.":".$path."/*".$sfx,
-				  $temp, $pass, \$err, $port, $asuser);
+			$mode == 2 ? &scp_copy("$src/*$sfx", @args)
+				   : &sftp_download($src, @args, "*$sfx");
 			$err = undef;
 			}
 		}
 	else {
-		# If a list of domain names was given, first try to scp down
-		# only the files for those domains in the directory
-		my $gotfiles = 0;
-		if (@$domnames) {
+		# SCP downloads the whole backup for settings-only restores.
+		my $select = $mode == 13 ? @wantdoms : $domnames && @$domnames;
+		if ($select) {
 			&unlink_file($temp);
-			&make_dir($temp, 0711);
-			my @wantdoms;
-			push(@wantdoms, @$domnames) if (@$domnames);
-			push(@wantdoms, "virtualmin") if (@$vbs);
-			my $domfiles = @wantdoms > 1 ?
-				"{".join(",", @wantdoms)."}" : $wantdoms[0];
-			&$cfunc(($user ? "$user\@" : "").
-				  "$qserver:$path/$domfiles.*",
-				  $temp, $pass, \$err, $port, $asuser);
-			$gotfiles = 1 if (!$err);
-			$err = undef;
+			$mode == 13 && $asd
+			  ? &make_dir_as_domain_user($asd, $temp, 0700)
+			  : &make_dir($temp, 0711);
+			if ($mode == 2) {
+				my $domfiles = @wantdoms > 1 ?
+					"{".join(",", @wantdoms)."}" :
+					$wantdoms[0];
+				&scp_copy("$src/$domfiles.*", @args);
+				}
+			else {
+				# SFTP needs one get per domain and can match
+				# just the metadata without reporting an error.
+				&sftp_download($src, @args,
+					map { quotemeta($_).".*" } @wantdoms);
+				$err ||= &check_sftp_archives(
+					$temp, \@wantdoms, $asd);
+				}
 			}
 
-		if (!$gotfiles) {
+		if (!$select || $err) {
 			# Download the whole file or directory
+			$err = undef;
 			&unlink_file($temp);	# Must remove so that recursive
 						# scp doesn't copy into it
-			&$cfunc(($user ? "$user\@" : "")."$qserver:$path",
-				  $temp, $pass, \$err, $port, $asuser);
+			&$cfunc($src, @args);
+			if ($mode == 13 && !$err && $select && -d $temp) {
+				# Settings may be absent, but domains may not
+				$err = &check_sftp_archives(
+					$temp, $domnames || [ ], $asd);
+				}
 			}
 		}
 	return $err if ($err);
@@ -4130,9 +4152,6 @@ elsif ($mode == 3) {
 			    "download_backup function for S3";
 	my $s3b = &s3_list_backups($user, $pass, $server, $path);
 	return $s3b if (!ref($s3b));
-	my @wantdoms;
-	push(@wantdoms, @$domnames) if (@$domnames);
-	push(@wantdoms, "virtualmin") if (@$vbs);
 	@wantdoms = (keys %$s3b) if (!@wantdoms);
 	&make_dir($temp, 0711);
 	my %done;
@@ -4433,6 +4452,31 @@ elsif ($mode == 9) {
 
 $main::download_backup_cache{$url} = $temp if (!$infoonly);
 return undef;
+}
+
+# check_sftp_archives(dir, &domain-names, [&as-domain])
+# Report the first missing domain. Prefer .info over the archive name.
+sub check_sftp_archives
+{
+my ($dir, $domnames, $asd) = @_;
+my $suffixes = join("|", map { quotemeta(&compression_to_suffix($_)) } (0..4));
+opendir(my $dh, $dir) || return "$dir : $!";
+my %got;
+while (defined(my $f = readdir($dh))) {
+	next if ($f =~ /\.(info|dom)$/ || !-f "$dir/$f");
+	my $file = "$dir/$f.info";
+	my $info = -r $file && &unserialise_variable($asd ?
+		&read_file_contents_as_domain_user($asd, $file) :
+		&read_file_contents($file));
+	if (ref($info) eq 'HASH') {
+		$got{$_} = 1 foreach (keys %$info);
+		}
+	elsif ($f =~ /^(.+)\.($suffixes)$/) {
+		$got{$1} = 1;
+		}
+	}
+my ($missing) = grep { !$got{$_} } @$domnames;
+return $missing ? &text('restore_emissingarchive', $missing) : undef;
 }
 
 # backup_strftime(path, [force-timestamp])

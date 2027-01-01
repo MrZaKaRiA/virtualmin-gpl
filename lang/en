@@ -3126,6 +3126,7 @@ restore_downloadaz=Downloading archive from Azure Blob Storage ..
 restore_downloaddr=Downloading archive from Google Drive ..
 restore_downloadwebmin=Downloading archive from Webmin server ..
 restore_downloadfailed=.. download failed : $1
+restore_emissingarchive=No backup archive was downloaded for $1.
 restore_global2=Restoring Virtualmin settings ..
 restore_phpmods=Enabling PHP modules for restored web apps ..
 restore_ephpmodserr=.. some PHP modules could not be installed

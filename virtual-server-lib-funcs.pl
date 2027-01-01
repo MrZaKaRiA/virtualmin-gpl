@@ -7713,19 +7713,18 @@ $$err = $out if ($out =~ /No\s+such\s+file\s+or\s+directory/i);
 return $out;
 }
 
-# sftp_download(source, file, password, &error, port, [as-user])
-# Downloads a file with the sftp command from a remote destination
+# sftp_download(source, file, password, &error, port, [as-user], [patterns...])
+# Download a literal path, optionally matching patterns within a directory.
+# Only the patterns may contain unquoted wildcards.
 sub sftp_download
 {
-my ($src, $file, $pass, $err, $port, $asuser) = @_;
-my ($srchost, $srcfile) = split(/:/, $src);
-my $srcstar;
-if ($srcfile =~ s/(\/\*)$//) {
-	$srcstar = $1;
-	}
-my $out = &sftp_commands($srchost, $pass, $port,
-			 [ "get -r ".quotemeta($srcfile).$srcstar." ".quotemeta($file) ], $err, $asuser);
-$$err = $out if ($out =~ /No\s+such\s+file\s+or\s+directory/i);
+my ($src, $file, $pass, $err, $port, $asuser, @patterns) = @_;
+my ($srchost, $srcfile) = split(/:/, $src, 2);
+my $qsrc = quotemeta($srcfile);
+my @paths = @patterns ? map { "$qsrc/$_" } @patterns : ( $qsrc );
+my @cmds = map { "get -r -- $_ ".quotemeta($file) } @paths;
+my $out = &sftp_commands($srchost, $pass, $port, \@cmds, $err, $asuser);
+$$err ||= $out if (!-e $file || $out =~ /No\s+such\s+file\s+or\s+directory/i);
 return $out;
 }
 
