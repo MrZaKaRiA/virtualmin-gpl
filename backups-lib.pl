@@ -2228,7 +2228,7 @@ if ($mode > 0) {
 	$backup = &transname_owned($root_download ? undef : $asd);
 	my $tstart = time();
 	my $derr = &download_backup($_[0], $backup,
-		[ map { $_->{'dom'} } @$doms ], $vbs, 0, $asd);
+		[ map { $_->{'dom'} } @$doms ], $vbs, 0, $asd, $key);
 	if ($derr) {
 		$derr =~ s/\Q$pass\E/$starpass/g;
 		&$second_print(&text('restore_downloadfailed', $derr));
@@ -2394,6 +2394,13 @@ if ($ok) {
 			# Home format as in ZIP file
 			$homeformat{$f} = $f;
 			$extract = ".backup/*";
+			}
+		if ($extract) {
+			# Also find the archive by domain, in case it was renamed
+			foreach my $l (@lines) {
+				$homeformat{$1} = $f
+				    if ($l =~ /^(?:\.\/)?\.backup\/([^_ ]+)_/);
+				}
 			}
 
 		# If encrypted, check signature too
@@ -3316,6 +3323,7 @@ if ($ok) {
 					    $homeformat{"$p.tar.zst"}||
 					    $homeformat{"$p.tar"} ||
 					    $homeformat{"$p.zip"} ||
+					    $homeformat{$d->{'dom'}} ||
 					    $homeformat{$backup};
 					my @fopts;
 					if ($hft && $f eq "dir") {
@@ -4019,12 +4027,12 @@ return @rv;
 }
 
 # download_backup(url, tempfile, [&domain-names], [&config-features],
-#                 [info-files-only], [&as-domain])
+#                 [info-files-only], [&as-domain], [&key])
 # Downloads a backup file or directory to a local temp file or directory.
 # Returns undef on success, or an error message.
 sub download_backup
 {
-my ($url, $temp, $domnames, $vbs, $infoonly, $asd) = @_;
+my ($url, $temp, $domnames, $vbs, $infoonly, $asd, $key) = @_;
 my $asuser = $asd ? $asd->{'user'} : undef;
 my @wantdoms = @{$domnames || [ ]};
 push(@wantdoms, "virtualmin") if ($vbs && @$vbs);
@@ -4127,7 +4135,7 @@ elsif ($mode == 2 || $mode == 13) {
 				&sftp_download($src, @args,
 					map { quotemeta($_).".*" } @wantdoms);
 				$err ||= &check_sftp_archives(
-					$temp, \@wantdoms, $asd);
+					$temp, \@wantdoms, $asd, $key);
 				}
 			}
 
@@ -4140,7 +4148,7 @@ elsif ($mode == 2 || $mode == 13) {
 			if ($mode == 13 && !$err && $select && -d $temp) {
 				# Settings may be absent, but domains may not
 				$err = &check_sftp_archives(
-					$temp, $domnames || [ ], $asd);
+					$temp, $domnames || [ ], $asd, $key);
 				}
 			}
 		}
@@ -4454,14 +4462,14 @@ $main::download_backup_cache{$url} = $temp if (!$infoonly);
 return undef;
 }
 
-# check_sftp_archives(dir, &domain-names, [&as-domain])
+# check_sftp_archives(dir, &domain-names, [&as-domain], [&key])
 # Report the first missing domain. Prefer .info over the archive name.
 sub check_sftp_archives
 {
-my ($dir, $domnames, $asd) = @_;
+my ($dir, $domnames, $asd, $key) = @_;
 my $suffixes = join("|", map { quotemeta(&compression_to_suffix($_)) } (0..4));
 opendir(my $dh, $dir) || return "$dir : $!";
-my %got;
+my (%got, @noinfo);
 while (defined(my $f = readdir($dh))) {
 	next if ($f =~ /\.(info|dom)$/ || !-f "$dir/$f");
 	my $file = "$dir/$f.info";
@@ -4471,12 +4479,19 @@ while (defined(my $f = readdir($dh))) {
 	if (ref($info) eq 'HASH') {
 		$got{$_} = 1 foreach (keys %$info);
 		}
-	elsif ($f =~ /^(.+)\.($suffixes)$/) {
-		$got{$1} = 1;
+	else {
+		$got{$1} = 1 if ($f =~ /^(.+)\.($suffixes)$/);
+		push(@noinfo, "$dir/$f");
 		}
 	}
-my ($missing) = grep { !$got{$_} } @$domnames;
-return $missing ? &text('restore_emissingarchive', $missing) : undef;
+my @missing = grep { !$got{$_} } @$domnames;
+foreach my $file (@noinfo) {
+	# A renamed archive can only be identified by its contents
+	last if (!@missing);
+	my $cont = &backup_contents($file, 0, $key, $asd);
+	@missing = grep { !$cont->{$_} } @missing if (ref($cont));
+	}
+return @missing ? &text('restore_emissingarchive', $missing[0]) : undef;
 }
 
 # backup_strftime(path, [force-timestamp])

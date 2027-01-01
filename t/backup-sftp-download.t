@@ -20,6 +20,9 @@ my ($count, $sessions) = (0, 0);
 sub transname { return "$base/".(++$count); }
 sub get_default_s3_account { return undef; }
 sub check_ip6address { return 0; }
+sub has_command { return $_[0]; }
+sub split_quoted_string { return split(/ /, $_[0]); }
+sub backquote_command { return scalar(`$_[0]`); }
 sub text { return join(' ', @_); }
 sub make_dir { return mkdir($_[0]); }
 sub unlink_file { remove_tree(@_); }
@@ -78,6 +81,21 @@ ok(!download_backup($shared, $dir, $both) && -f "$dir/all.tar.gz" && -f "$dir/al
 is(download_backup(remote_dir('wrong', %wrong), transname(), ['a.test']),
    'restore_emissingarchive a.test', 'wrong domain rejected');
 ok(download_backup("$plain/gone", transname(), $both), 'missing source reported');
+
+# Without .info, a renamed archive can only be identified by its contents.
+open(my $feature, '>', "$base/b.test_dir") or die $!;
+close($feature);
+system('tar', 'cf', "$base/b.tar", '-C', $base, 'b.test_dir') == 0
+	or die "Cannot create test archive";
+foreach my $name ('other.tar', 'other.tgz', 'other') {
+	my $url = remote_dir("with $name", %one);
+	link("$base/b.tar", "$base/with $name/$name") or die $!;
+	is(download_backup($url, transname(), ['d.test']),
+	   'restore_emissingarchive d.test', "$name does not hide a missing domain");
+	$dir = transname();
+	ok(!download_backup($url, $dir, ['b.test']) && -f "$dir/$name",
+	   "$name is identified by its contents");
+	}
 
 my $missing = remote_dir('missing', %one, 'a.test.tar.gz.dom' => {
 	'a.test' => { dom => 'a.test' } }, 'b.test.tar.gz.info' => $b);
