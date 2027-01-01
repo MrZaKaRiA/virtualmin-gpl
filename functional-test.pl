@@ -4675,21 +4675,39 @@ $remotebackup_tests = [
 	{ 'command' => $remove_remote_archives },
 
 	# Backup via SFTP in home format
+	{ 'command' => "touch $test_domain_home/sftp-restore-test" },
 	{ 'command' => 'backup-domain.pl',
 	  'args' => [ [ 'domain', $test_domain ],
 		      [ 'domain', $test_subdomain ],
 		      [ 'all-features' ],
 		      [ 'newformat' ],
+		      [ 'compression', 'gzip' ],
 		      [ 'dest', "$sftp_backup_prefix/backups" ] ],
 	},
 
-	# Restore via SFTP in home format
+	# SFTP can match the sub-server's metadata even when its archive
+	# is missing. Fail before restoring the first server.
+	{ 'command' => "rm $test_domain_home/sftp-restore-test" },
+	{ 'command' => "mv $remote_backup_dir/backups/$test_subdomain.tar.gz $remote_backup_dir/" },
+	{ 'command' => 'restore-domain.pl',
+	  'args' => [ [ 'domain', $test_domain ],
+		      [ 'domain', $test_subdomain ],
+		      [ 'all-features' ],
+		      [ 'source', "$sftp_backup_prefix/backups" ] ],
+	  'fail' => 1,
+	  'grep' => quotemeta(&text('restore_emissingarchive', $test_subdomain)),
+	},
+	{ 'command' => "test ! -e $test_domain_home/sftp-restore-test" },
+
+	# Put the archive back and verify that the retry restores the file.
+	{ 'command' => "mv $remote_backup_dir/$test_subdomain.tar.gz $remote_backup_dir/backups/" },
 	{ 'command' => 'restore-domain.pl',
 	  'args' => [ [ 'domain', $test_domain ],
 		      [ 'domain', $test_subdomain ],
 		      [ 'all-features' ],
 		      [ 'source', "$sftp_backup_prefix/backups" ] ],
 	},
+	{ 'command' => "test -f $test_domain_home/sftp-restore-test" },
 
 	# Delete the backups dir
 	{ 'command' => "rm -rf $remote_backup_dir/backups" },
